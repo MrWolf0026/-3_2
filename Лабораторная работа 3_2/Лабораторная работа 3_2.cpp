@@ -2,6 +2,7 @@
 #include <string>
 #include <iomanip>
 #include <limits>
+#include <cctype>
 
 using namespace std;
 
@@ -33,6 +34,108 @@ struct AgentStat {
     int clients;
 };
 
+// ---------- Проверка корректности ввода ----------
+
+// Ввод целого числа с повторением при ошибке типа
+int readInt(const string& prompt) {
+    int value;
+    while (true) {
+        cout << prompt;
+        if (cin >> value) {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return value;
+        }
+        cout << "\nОшибка: введите целое число. Повторите ввод.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// Ввод вещественного числа с повторением при ошибке типа
+double readDouble(const string& prompt) {
+    double value;
+    while (true) {
+        cout << prompt;
+        if (cin >> value) {
+            cin.ignore(numeric_limits<streamsize>::max(), '\n');
+            return value;
+        }
+        cout << "\nОшибка: введите число. Повторите ввод.\n";
+        cin.clear();
+        cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    }
+}
+
+// Ввод непустой строки
+string readNonEmptyString(const string& prompt) {
+    string s;
+    while (true) {
+        cout << prompt;
+        getline(cin, s);
+
+        bool onlySpaces = true;
+        for (char c : s) {
+            if (!isspace(static_cast<unsigned char>(c))) {
+                onlySpaces = false;
+                break;
+            }
+        }
+
+        if (!onlySpaces) {
+            return s;
+        }
+
+        cout << "\nОшибка: поле не может быть пустым. Повторите ввод.\n";
+    }
+}
+
+// Проверка високосного года
+bool isLeapYear(int year) {
+    return (year % 400 == 0) || (year % 4 == 0 && year % 100 != 0);
+}
+
+// Количество дней в месяце
+int daysInMonth(int month, int year) {
+    switch (month) {
+    case 1: case 3: case 5: case 7: case 8: case 10: case 12:
+        return 31;
+    case 4: case 6: case 9: case 11:
+        return 30;
+    case 2:
+        return isLeapYear(year) ? 29 : 28;
+    default:
+        return 0;
+    }
+}
+
+// Проверка корректности даты
+bool isValidDate(const Date& d) {
+    if (d.year <= 0) return false;
+    if (d.month < 1 || d.month > 12) return false;
+
+    int maxDay = daysInMonth(d.month, d.year);
+    return d.day >= 1 && d.day <= maxDay;
+}
+
+// Ввод даты с циклической проверкой
+Date readDate(const string& prompt) {
+    Date d;
+
+    while (true) {
+        cout << prompt << endl;
+
+        d.day = readInt("  день: ");
+        d.month = readInt("  месяц: ");
+        d.year = readInt("  год: ");
+
+        if (isValidDate(d)) {
+            return d;
+        }
+
+        cout << "\nОшибка: некорректная дата. Повторите ввод.\n";
+    }
+}
+
 // Сравнение дат: возвращает true, если a < b
 bool dateLess(const Date& a, const Date& b) {
     if (a.year != b.year) return a.year < b.year;
@@ -52,26 +155,23 @@ void printDate(const Date& d) {
         << setw(4) << d.year << setfill(' ');
 }
 
-// Ручной ввод одной записи
+// Ручной ввод одной записи с проверкой
 void inputPolicy(Policy& p, int index) {
     cout << "\nЗапись " << index + 1 << endl;
 
-    cout << "Номер полиса: ";
-    cin >> p.policyNumber;
+    p.policyNumber = readNonEmptyString("Номер полиса: ");
+    p.owner = readNonEmptyString("Владелец полиса: ");
+    p.agent = readNonEmptyString("Страховой агент: ");
 
-    cin.ignore(numeric_limits<streamsize>::max(), '\n');
+    while (true) {
+        p.payout = readDouble("Сумма выплаты: ");
+        if (p.payout >= 0) {
+            break;
+        }
+        cout << "\nОшибка: сумма выплаты не может быть отрицательной. Повторите ввод.\n";
+    }
 
-    cout << "Владелец полиса: ";
-    getline(cin, p.owner);
-
-    cout << "Страховой агент: ";
-    getline(cin, p.agent);
-
-    cout << "Сумма выплаты: ";
-    cin >> p.payout;
-
-    cout << "Дата страхового случая (день месяц год): ";
-    cin >> p.incidentDate.day >> p.incidentDate.month >> p.incidentDate.year;
+    p.incidentDate = readDate("Дата страхового случая:");
 }
 
 int main() {
@@ -83,14 +183,17 @@ int main() {
     Policy* policies = new Policy[N];
 
     int mode;
-    cout << "Выберите способ ввода:\n";
-    cout << "1 — тестовые данные\n";
-    cout << "2 — ручной ввод\n";
-    cout << "Ваш выбор: ";
-    cin >> mode;
+
+    // Циклическая проверка выбора режима
+    while (true) {
+        mode = readInt("Выберите способ ввода:\n1 — тестовые данные\n2 — ручной ввод\nВаш выбор: ");
+        if (mode == 1 || mode == 2) {
+            break;
+        }
+        cout << "\nОшибка: выберите 1 или 2. Повторите ввод.\n";
+    }
 
     if (mode == 2) {
-        cin.ignore(numeric_limits<streamsize>::max(), '\n');
         for (int i = 0; i < N; i++) {
             inputPolicy(policies[i], i);
         }
@@ -117,12 +220,18 @@ int main() {
     cout << "Общая сумма выплат по полисам: " << total << " руб." << endl;
 
     // 2. Список владельцев за заданный период
-    Date startDate, endDate;
-    cout << "\nВведите начало периода (день месяц год): ";
-    cin >> startDate.day >> startDate.month >> startDate.year;
+    Date startDate = readDate("\nВведите начало периода:");
 
-    cout << "Введите конец периода (день месяц год): ";
-    cin >> endDate.day >> endDate.month >> endDate.year;
+    Date endDate;
+    while (true) {
+        endDate = readDate("Введите конец периода:");
+
+        if (!dateLess(endDate, startDate)) {
+            break;
+        }
+
+        cout << "\nОшибка: конец периода не может быть раньше начала. Повторите ввод конца периода.\n";
+    }
 
     cout << "\nВладельцы, обратившиеся в период с ";
     printDate(startDate);
@@ -147,7 +256,6 @@ int main() {
     }
 
     // 3. Статистика по месяцам с апреля по сентябрь
-    // Динамический массив структур MonthStat
     MonthStat* monthStats = new MonthStat[6]{
         {"Апрель", 0},
         {"Май", 0},
@@ -170,7 +278,6 @@ int main() {
     }
 
     // 4. Поиск агента с наибольшим количеством клиентов
-    // Динамический массив вспомогательных структур AgentStat
     AgentStat* agentStats = new AgentStat[N];
     int agentCount = 0;
 
